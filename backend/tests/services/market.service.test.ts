@@ -1,5 +1,5 @@
 import * as MarketServiceModule from '../../src/services/MarketService';
-import { setDbAdapter, getMarkets, getMarketById, getMarketOdds, calculateOutcomeOdds, getPortfolioByAddress, getPortfolioRoiByAddress, getBetsByMarket, simulateProjectedPayout, updateMarketStatus } from '../../src/services/MarketService';
+import { setDbAdapter, getMarkets, getMarketById, getMarketOdds, calculateOutcomeOdds, getPortfolioByAddress, getPortfolioRoiByAddress, getBetsByMarket, simulateProjectedPayout, updateMarketStatus, defaultDbAdapter } from '../../src/services/MarketService';
 import { AppError } from '../../src/utils/AppError';
 import type { Market } from '../../src/models/Market';
 import type { Bet } from '../../src/models/Bet';
@@ -97,6 +97,32 @@ describe('MarketService', () => {
   afterEach(() => {
     // Reset the DB adapter so mocks don't leak between test suites
     setDbAdapter(null as any);
+  });
+
+  it('searches fighter and event fields with the indexed full-text expression', async () => {
+    jest.mocked(pool.query)
+      .mockResolvedValueOnce({ rows: [makeMarket()], rowCount: 1 } as never)
+      .mockResolvedValueOnce({ rows: [{ total: '1' }], rowCount: 1 } as never);
+
+    const result = await defaultDbAdapter.searchMarkets!('Ali fight night', { page: 2, limit: 10 });
+
+    expect(result).toMatchObject({
+      markets: [expect.objectContaining({ market_id: 'mkt-1' })],
+      total: 1,
+      hasNextPage: false,
+    });
+    expect(pool.query).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining(
+        "to_tsvector('simple', coalesce(fighter_a, '') || ' ' || coalesce(fighter_b, '') || ' ' || coalesce(venue, '') || ' ' || coalesce(match_id, '')) @@ plainto_tsquery('simple', $1)",
+      ),
+      ['Ali fight night', 10, 10],
+    );
+    expect(pool.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('WHERE to_tsvector'),
+      ['Ali fight night'],
+    );
   });
 
   // 1 ─────────────────────────────────────────────────────────────────────────

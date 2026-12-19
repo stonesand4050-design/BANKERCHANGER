@@ -2,6 +2,8 @@ import { Router } from 'express';
 import {
     listMarkets,
     listMarketsValidation,
+    searchMarkets,
+    searchMarketsValidation,
     getMarket,
     getMarketBets,
     getMarketOdds,
@@ -54,6 +56,39 @@ const router = Router();
  *         description: Invalid parameters (limit exceeds maximum of 200)
  */
 router.get('/', listMarketsValidation, listMarkets);
+
+/**
+ * @swagger
+ * /markets/search:
+ *   get:
+ *     summary: Search markets by fighter or event details
+ *     tags: [Markets]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *           maxLength: 100
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 20
+ *           maximum: 100
+ *     responses:
+ *       200:
+ *         description: Paginated markets ranked by text relevance
+ *       422:
+ *         description: Invalid search parameters
+ */
+router.get('/search', searchMarketsValidation, searchMarkets);
 
 /**
  * @swagger

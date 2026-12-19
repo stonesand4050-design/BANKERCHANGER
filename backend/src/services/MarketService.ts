@@ -60,6 +60,7 @@ export function validateStatusTransition(currentStatus: string, newStatus: strin
 export interface DbAdapter {
   findMarkets(filters?: MarketFilters): Promise<Market[]>;
   findMarketsPage?(filters: MarketFilters | undefined, pagination: Pagination): Promise<MarketListResult>;
+  searchMarkets?(query: string, pagination: Pagination): Promise<MarketListResult>;
   findMarketById(market_id: string): Promise<Market | null>;
   findBetsByAddress(bettor_address: string): Promise<Bet[]>;
   findBetsByMarket(market_id: string, bettor_address?: string): Promise<Bet[]>;
@@ -171,6 +172,41 @@ export const defaultDbAdapter: DbAdapter = {
   },
 
   findMarketsPage: queryMarketsPage,
+
+  async searchMarkets(query: string, pagination: Pagination): Promise<MarketListResult> {
+    const offset = (pagination.page - 1) * pagination.limit;
+    const searchVector =
+      "to_tsvector('simple', coalesce(fighter_a, '') || ' ' || coalesce(fighter_b, '') || ' ' || coalesce(venue, '') || ' ' || coalesce(match_id, ''))";
+    const searchQuery = "plainto_tsquery('simple', $1)";
+    const [marketsResult, countResult] = await Promise.all([
+      marketQuery(
+        `SELECT m.*, COALESCE(b.bet_count, 0) AS bet_count
+         FROM markets m
+         LEFT JOIN (
+           SELECT market_id, COUNT(*) AS bet_count
+           FROM bets
+           GROUP BY market_id
+         ) b ON m.market_id = b.market_id
+         WHERE ${searchVector} @@ ${searchQuery}
+         ORDER BY ts_rank(${searchVector}, ${searchQuery}) DESC, m.scheduled_at ASC
+         LIMIT $2 OFFSET $3`,
+        [query, pagination.limit, offset],
+      ),
+      marketQuery(
+        `SELECT COUNT(*) AS total
+         FROM markets
+         WHERE ${searchVector} @@ ${searchQuery}`,
+        [query],
+      ),
+    ]);
+    const total = Number(countResult.rows[0]?.total ?? 0);
+
+    return {
+      markets: marketsResult.rows.map(mapMarketRow),
+      total,
+      hasNextPage: offset + pagination.limit < total,
+    };
+  },
 
   async findMarketById(market_id: string): Promise<Market | null> {
     const { rows } = await marketQuery(
@@ -421,6 +457,24 @@ export async function getMarkets(
 
   await cache.set(cacheKey, result, 30);
   return result;
+}
+
+export async function searchMarkets(
+  query: string,
+  pagination: Pagination,
+): Promise<MarketListResult> {
+  const adapter = _db;
+  if (adapter?.searchMarkets) {
+    return adapter.searchMarkets(query, pagination);
+  }
+
+  try {
+    return await defaultDbAdapter.searchMarkets!(query, pagination);
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    logger.error({ err }, 'MarketService.searchMarkets: database query failed');
+    throw AppError.internalError('Failed to search markets', ERROR_CODES.DATABASE_ERROR);
+  }
 }
 
 /**

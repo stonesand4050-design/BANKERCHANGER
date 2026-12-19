@@ -62,6 +62,14 @@ const listMarketsQuerySchema = z.object({
 
 export const listMarketsValidation = validateQuery(listMarketsQuerySchema);
 
+const searchMarketsQuerySchema = z.object({
+  q: z.string().trim().min(1, 'q must not be empty').max(100, 'q must be at most 100 characters'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const searchMarketsValidation = validateQuery(searchMarketsQuerySchema);
+
 /**
  * GET /api/markets
  * Query params: status, weight_class, page (default 1), limit (default 20)
@@ -79,6 +87,20 @@ export async function listMarkets(req: Request, res: Response, next: NextFunctio
       { page, limit },
     );
     res.status(200).json({ markets, total, hasNextPage, page, limit });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /api/markets/search
+ * Searches fighter and event fields using PostgreSQL full-text search.
+ */
+export async function searchMarkets(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { q, page, limit } = searchMarketsQuerySchema.parse(req.query);
+    const result = await MarketService.searchMarkets(q, { page, limit });
+    res.status(200).json({ ...result, page, limit });
   } catch (err) {
     next(err);
   }

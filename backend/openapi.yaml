@@ -1396,6 +1396,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse500' }
 
+  /api/markets/search:
+    get:
+      summary: Search markets by fighter or event details
+      description: Full-text search across fighter names, venue, and match ID. Results are ordered by text relevance.
+      operationId: searchMarkets
+      tags: [ Markets ]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+            example: Ali vs Frazier
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated markets ranked by text relevance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  markets:
+                    type: array
+                    items: { $ref: '#/components/schemas/Market' }
+                  total: { type: integer }
+                  hasNextPage: { type: boolean }
+                  page: { type: integer }
+                  limit: { type: integer }
+        '422':
+          description: Invalid search parameters
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse500' }
+
   /api/markets/{market_id}:
     get:
       summary: Get market by ID

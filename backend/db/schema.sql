@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS markets (
   ledger_sequence  INTEGER     NOT NULL DEFAULT 0
 );
 
+CREATE INDEX IF NOT EXISTS markets_search_vector_idx
+  ON markets USING GIN (
+    to_tsvector(
+      'simple',
+      coalesce(fighter_a, '') || ' ' || coalesce(fighter_b, '') || ' ' ||
+      coalesce(venue, '') || ' ' || coalesce(match_id, '')
+    )
+  );
+
 CREATE TABLE IF NOT EXISTS bets (
   id               SERIAL PRIMARY KEY,
   market_id        TEXT        NOT NULL REFERENCES markets(market_id),
